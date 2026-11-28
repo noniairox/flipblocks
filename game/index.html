@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flipblocks</title>
+<style>
+  :root {
+    --ink: #eaf2ff;
+    --dim: rgba(234, 242, 255, 0.62);
+    --panel: rgba(11, 16, 32, 0.62);
+    --edge: rgba(150, 224, 255, 0.22);
+    --cyan: #7fe9ff;
+    --violet: #b79bff;
+    --gold: #ffd16b;
+    --red: #ff7d8a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #060a16; }
+  body {
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+  #game.unlocked { cursor: pointer; }
+
+  /* ---------------------------------------------------------------- HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s ease; }
+  #hud.on { opacity: 1; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    padding: 8px 12px;
+    backdrop-filter: blur(7px);
+    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .hud-top { position: absolute; top: 18px; left: 18px; right: 18px; display: flex; gap: 12px; align-items: flex-start; }
+  .hud-top .spacer { flex: 1; }
+  .label {
+    display: block;
+    font-size: 9px;
+    letter-spacing: .22em;
+    color: var(--dim);
+    margin-bottom: 5px;
+    font-weight: 700;
+  }
+  .big-number { font-size: 20px; font-weight: 800; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+
+  #crystal-pips { display: flex; gap: 5px; align-items: center; }
+  .pip {
+    width: 11px; height: 11px;
+    transform: rotate(45deg);
+    border: 1px solid rgba(127, 233, 255, 0.55);
+    background: rgba(127, 233, 255, 0.08);
+    border-radius: 2px;
+    transition: all .2s ease;
+  }
+  .pip.full {
+    background: linear-gradient(140deg, #e8f9ff, #7fe9ff 45%, #9d86ff);
+    border-color: #d8f7ff;
+    box-shadow: 0 0 10px rgba(127, 233, 255, 0.75);
+  }
+  #lives { display: flex; gap: 6px; }
+  .life {
+    width: 13px; height: 13px;
+    border-radius: 3px;
+    background: linear-gradient(150deg, #a8ffc8, #35b97a);
+    box-shadow: 0 0 8px rgba(80, 230, 150, 0.4);
+    transform: rotate(45deg) scale(.82);
+  }
+  .life.gone { background: rgba(255, 255, 255, 0.09); box-shadow: none; }
+
+  #crosshair {
+    position: absolute; left: 50%; top: 50%;
+    width: 22px; height: 22px; margin: -11px 0 0 -11px;
+    opacity: .9;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+  }
+  #crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; }
+  #crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; }
+
+  #flip-badge {
+    position: absolute; top: 92px; left: 18px;
+    font-size: 10px; letter-spacing: .18em; font-weight: 800;
+    padding: 7px 10px; border-radius: 999px;
+    border: 1px solid var(--edge);
+    background: var(--panel);
+    color: var(--dim);
+    transition: all .3s ease;
+  }
+  #flip-badge.up {
+    color: #08121f;
+    background: linear-gradient(120deg, var(--cyan), var(--violet));
+    border-color: rgba(255, 255, 255, 0.6);
+    box-shadow: 0 0 22px rgba(127, 233, 255, 0.55);
+  }
+
+  #hotbar {
+    position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 8px;
+    padding: 8px;
+    background: var(--panel);
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    backdrop-filter: blur(7px);
+  }
+  .slot {
+    width: 58px; height: 66px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    background: rgba(255, 255, 255, 0.035);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    position: relative;
+    transition: all .15s ease;
+  }
+  .slot.sel {
+    border-color: var(--cyan);
+    background: rgba(127, 233, 255, 0.13);
+    box-shadow: 0 0 16px rgba(127, 233, 255, 0.25), inset 0 0 12px rgba(127, 233, 255, 0.1);
+    transform: translateY(-3px);
+  }
+  .slot .swatch {
+    width: 24px; height: 24px; border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.4);
+    image-rendering: pixelated;
+  }
+  .slot .name { font-size: 9px; letter-spacing: .08em; color: var(--dim); font-weight: 700; text-transform: uppercase; }
+  .slot .key { position: absolute; top: 3px; left: 6px; font-size: 9px; color: rgba(255, 255, 255, 0.4); font-weight: 800; }
+
+  #hint {
+    position: absolute; bottom: 114px; left: 50%; transform: translateX(-50%);
+    font-size: 10px; letter-spacing: .13em; color: rgba(234, 242, 255, 0.42);
+    white-space: nowrap;
+  }
+
+  #toast {
+    position: absolute; top: 20%; left: 50%; transform: translate(-50%, 8px);
+    font-size: 13px; letter-spacing: .16em; font-weight: 800; text-transform: uppercase;
+    color: var(--cyan);
+    text-shadow: 0 0 18px rgba(127, 233, 255, 0.55), 0 2px 10px rgba(0,0,0,.8);
+    opacity: 0; transition: opacity .25s ease, transform .25s ease;
+    white-space: nowrap;
+  }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------------------------------------------------------------- screens */
+  #screen {
+    position: fixed; inset: 0; display: none;
+    align-items: center; justify-content: center;
+    padding: 32px;
+    background: radial-gradient(120% 90% at 50% 10%, rgba(8, 14, 30, 0.35), rgba(4, 7, 14, 0.82));
+    backdrop-filter: blur(2px);
+  }
+  #screen.on { display: flex; }
+  #screen.title {
+    justify-content: flex-start;
+    background: linear-gradient(100deg, rgba(3, 7, 16, .95) 0%, rgba(3, 7, 16, .88) 32%, rgba(3, 7, 16, .42) 58%, rgba(3, 7, 16, .08) 78%, rgba(3, 7, 16, .38) 100%);
+    backdrop-filter: none;
+    padding: 36px clamp(24px, 5vw, 84px);
+  }
+  #screen.title .card { max-width: 640px; text-align: left; }
+  #screen.title h1.title { font-size: clamp(46px, 7.2vw, 96px); }
+  #screen.title .goal { margin: 18px 0 0; max-width: 540px; }
+  #screen.title .controls { grid-template-columns: repeat(2, 1fr); max-width: 440px; margin: 24px 0 0; }
+  #screen.title .cta { margin-top: 26px; }
+  .card { max-width: 720px; width: 100%; text-align: center; }
+  .eyebrow { font-size: 10px; letter-spacing: .42em; color: var(--dim); font-weight: 700; margin-bottom: 14px; }
+  h1.title {
+    margin: 0;
+    font-size: clamp(56px, 10vw, 118px);
+    line-height: .92;
+    letter-spacing: .02em;
+    font-weight: 900;
+    background: linear-gradient(100deg, #eafaff 0%, #7fe9ff 32%, #a993ff 66%, #ffd6a8 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 0 26px rgba(127, 233, 255, 0.35));
+  }
+  .tagline { margin: 14px 0 0; font-size: 16px; color: rgba(234, 242, 255, 0.78); letter-spacing: .06em; }
+  .tagline b { color: var(--cyan); font-weight: 800; }
+  .goal {
+    margin: 22px auto 0; max-width: 470px;
+    font-size: 13px; line-height: 1.7; color: var(--dim);
+  }
+  .goal b { color: var(--gold); }
+  .controls {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+    margin: 26px auto 0; max-width: 600px;
+  }
+  .ctrl { border: 1px solid rgba(255,255,255,.1); border-radius: 9px; padding: 10px 6px; background: rgba(255,255,255,.035); }
+  .ctrl .k { font-size: 11px; font-weight: 800; letter-spacing: .1em; color: var(--cyan); }
+  .ctrl .v { font-size: 9px; letter-spacing: .13em; color: var(--dim); margin-top: 4px; }
+  .cta {
+    display: inline-block; margin-top: 30px; padding: 15px 44px;
+    border-radius: 999px;
+    font-size: 13px; font-weight: 900; letter-spacing: .24em;
+    color: #06101c;
+    background: linear-gradient(110deg, #d9faff, #7fe9ff 42%, #b39bff);
+    box-shadow: 0 10px 40px rgba(127, 233, 255, 0.32), inset 0 1px 0 rgba(255,255,255,.7);
+    pointer-events: auto; cursor: pointer;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .cta:hover { transform: translateY(-2px); box-shadow: 0 14px 48px rgba(127, 233, 255, 0.45), inset 0 1px 0 rgba(255,255,255,.7); }
+  .foot { margin-top: 18px; font-size: 10px; letter-spacing: .16em; color: rgba(234,242,255,.34); }
+
+  .stats { display: flex; gap: 10px; justify-content: center; margin: 26px 0 0; flex-wrap: wrap; }
+  .stat { border: 1px solid var(--edge); border-radius: 12px; padding: 12px 20px; background: var(--panel); min-width: 118px; }
+  .stat .n { font-size: 26px; font-weight: 900; letter-spacing: .02em; }
+  .stat .t { font-size: 9px; letter-spacing: .2em; color: var(--dim); margin-top: 4px; text-transform: uppercase; }
+  .win .stat .n { color: var(--cyan); }
+  .lose h1.title { background: linear-gradient(100deg, #ffd9de, #ff7d8a 45%, #ffb47d); -webkit-background-clip: text; background-clip: text; }
+  .win h1.title { background: linear-gradient(100deg, #ecffff, #7fe9ff 36%, #b6ffd6 72%, #ffd16b); -webkit-background-clip: text; background-clip: text; }
+  .paused .cta { background: linear-gradient(110deg, #e8f6ff, #9fb8d8); }
+
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Flipblocks: a floating voxel island. Mine all six flip crystals, building with blocks and flipping gravity to walk on the sky island's underside."></canvas>
+
+<div id="hud">
+  <div class="hud-top">
+    <div class="panel">
+      <span class="label">CRYSTALS</span>
+      <div style="display:flex; align-items:center; gap:10px;">
+        <div id="crystal-pips"></div>
+        <span id="crystal-count" class="big-number" style="font-size:15px;">0/6</span>
+      </div>
+    </div>
+    <div class="spacer"></div>
+    <div class="panel" style="text-align:right;">
+      <span class="label">SCORE</span>
+      <span id="score" class="big-number">0</span>
+    </div>
+    <div class="panel" style="text-align:right;">
+      <span class="label">LIVES</span>
+      <div id="lives"></div>
+    </div>
+  </div>
+  <div id="flip-badge">GRAVITY · DOWN</div>
+  <div id="crosshair"></div>
+  <div id="toast"></div>
+  <div id="hint">LMB MINE · RMB PLACE · G FLIP · 1-6 BLOCKS · R RESTART</div>
+  <div id="hotbar"></div>
+</div>
+
+<div id="screen">
+  <div class="card" id="screen-card"></div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
